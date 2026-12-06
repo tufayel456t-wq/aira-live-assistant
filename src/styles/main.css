@@ -766,40 +766,78 @@ body {
 /* Responsive Adjustments */
 @media (max-width: 640px) {
   .top-bar {
-    padding: 12px 14px;
-    align-items: flex-start;
+    padding: 10px 12px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
   }
 
   .brand-block {
-    flex-direction: column;
-    gap: 2px;
+    display: flex;
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
   }
 
   .brand-name {
-    font-size: 1.5rem;
+    font-size: 1.45rem;
   }
 
   .status-text {
     display: block;
     font-size: 0.72rem;
-    max-width: 170px;
+    max-width: 68%;
+    text-align: right;
   }
 
-  .caption-area {
-    bottom: 188px;
+  .top-actions {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
   }
 
-  .aira-caption {
-    font-size: 0.9rem;
-    padding: 8px 14px;
+  .emotion-readout {
+    padding: 5px 10px;
+    font-size: 0.74rem;
+  }
+
+  .icon-pill {
+    height: 32px;
+    padding: 0 10px;
+    font-size: 0.72rem;
+  }
+
+  .icon-btn {
+    width: 32px;
+    height: 32px;
   }
 
   .emotion-strip {
-    gap: 4px;
+    width: 100%;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+
+  .emotion-strip::-webkit-scrollbar {
+    display: none;
   }
 
   .emo-chip {
-    padding: 4px 9px;
-    font-size: 0.7rem;
+    flex-shrink: 0;
+    padding: 4px 10px;
+    font-size: 0.72rem;
+  }
+
+  .caption-area {
+    bottom: 205px;
+  }
+
+  .aira-caption {
+    font-size: 0.88rem;
+    padding: 8px 14px;
   }
 }
