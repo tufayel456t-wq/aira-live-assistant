@@ -3,7 +3,7 @@ import { Avatar3DEngine, EMOTION_PROFILES } from './engine/avatar3d.js';
 import { VoiceEngine } from './engine/voice.js';
 import { AiraBrain, PROVIDER_DEFAULTS, DEFAULT_PERSONA } from './engine/brain.js';
 
-const STORAGE_KEY = 'aira_studio_settings_v1';
+const STORAGE_KEY = 'aira_studio_settings_v2';
 
 // DOM References
 const canvas = document.getElementById('avatar-canvas');
@@ -242,7 +242,7 @@ function loadSettings() {
     saved = {};
   }
 
-  const provider = saved.provider || 'local-smart';
+  const provider = saved.provider || 'free-live';
   selectProvider.value = provider;
   updateProviderFields(provider, saved);
 
@@ -279,9 +279,9 @@ function loadSettings() {
 }
 
 function updateProviderFields(provider, saved = {}) {
-  const defaults = PROVIDER_DEFAULTS[provider] || PROVIDER_DEFAULTS['local-smart'];
-  const isLocalSmart = provider === 'local-smart';
-  providerConfig.classList.toggle('hidden', isLocalSmart);
+  const defaults = PROVIDER_DEFAULTS[provider] || PROVIDER_DEFAULTS['free-live'];
+  const hideConfig = provider === 'local-smart' || provider === 'free-live';
+  providerConfig.classList.toggle('hidden', hideConfig);
   apiKeyWrap.classList.toggle('hidden', !defaults.needsKey);
 
   inputEndpoint.value = saved.provider === provider && saved.endpoint ? saved.endpoint : defaults.endpoint;

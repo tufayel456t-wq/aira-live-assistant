@@ -1,12 +1,12 @@
 export const PROVIDER_DEFAULTS = {
+  'free-live': {
+    endpoint: 'https://text.pollinations.ai/openai',
+    model: 'openai',
+    needsKey: false,
+  },
   'local-smart': {
     endpoint: '',
     model: 'aira-companion-v1',
-    needsKey: false,
-  },
-  ollama: {
-    endpoint: 'http://localhost:11434/v1/chat/completions',
-    model: 'llama3.2',
     needsKey: false,
   },
   groq: {
@@ -24,6 +24,11 @@ export const PROVIDER_DEFAULTS = {
     model: 'meta-llama/llama-3.3-70b-instruct:free',
     needsKey: true,
   },
+  ollama: {
+    endpoint: 'http://localhost:11434/v1/chat/completions',
+    model: 'llama3.2',
+    needsKey: false,
+  },
 };
 
 export const DEFAULT_PERSONA =
@@ -33,16 +38,16 @@ const VALID_EMOTIONS = ['calm', 'happy', 'playful', 'loving', 'shy', 'curious', 
 
 export class AiraBrain {
   constructor() {
-    this.provider = 'local-smart';
-    this.endpoint = '';
-    this.model = 'aira-companion-v1';
+    this.provider = 'free-live';
+    this.endpoint = PROVIDER_DEFAULTS['free-live'].endpoint;
+    this.model = PROVIDER_DEFAULTS['free-live'].model;
     this.apiKey = '';
     this.persona = DEFAULT_PERSONA;
     this.history = [];
   }
 
   configure(cfg) {
-    this.provider = cfg.provider || 'local-smart';
+    this.provider = cfg.provider || 'free-live';
     this.endpoint = cfg.endpoint || PROVIDER_DEFAULTS[this.provider]?.endpoint || '';
     this.model = cfg.model || PROVIDER_DEFAULTS[this.provider]?.model || '';
     this.apiKey = cfg.apiKey || '';
@@ -98,15 +103,20 @@ Then write only natural spoken dialogue (no markdown, no asterisks, no bullet po
       headers.Authorization = `Bearer ${this.apiKey}`;
     }
 
+    const body = {
+      model: this.model,
+      temperature: 0.85,
+      max_tokens: 220,
+      messages: [{ role: 'system', content: this._buildSystemPrompt() }, ...this.history],
+    };
+    if (this.provider === 'free-live') {
+      body.seed = Math.floor(Math.random() * 1000000);
+    }
+
     const res = await fetch(this.endpoint, {
       method: 'POST',
       headers,
-      body: JSON.stringify({
-        model: this.model,
-        temperature: 0.82,
-        max_tokens: 220,
-        messages: [{ role: 'system', content: this._buildSystemPrompt() }, ...this.history],
-      }),
+      body: JSON.stringify(body),
     });
 
     if (!res.ok) {
