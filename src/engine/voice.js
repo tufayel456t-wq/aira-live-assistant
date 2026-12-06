@@ -10,8 +10,11 @@ const EMOTION_VOICE_MOD = {
   concerned: { rateMul: 0.94, pitchMul: 0.97 },
 };
 
+// Broad phonetic matching for English, Banglish, and Bangla script ("Hey Aira" / "Aira" / "আইরা" / "আয়রা")
 const WAKE_WORD_REGEX =
-  /\b(?:hey\s+aira|ok\s+aira|hi\s+aira|ei\s+aira|oy\s+aira|hello\s+aira|aira|ayra|era)\b|(?:হেই\s*আইরা|এই\s*আইরা|ওকে\s*আইরা|আইরা)/i;
+  /(?:\b(?:hey|ok|hi|ei|oy|hello)\s+)?\b(?:aira|ayra|ira|era|aera|myra|hera)\b|(?:(?:হেই|হে|এই|ওকে|হাই)\s*)?(?:আইরা|আয়রা|আয়রা|ইরা|হাইরা)/i;
+
+const IS_MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
 
 export class VoiceEngine {
   constructor(callbacks = {}) {
@@ -19,12 +22,13 @@ export class VoiceEngine {
 
     this.lang = 'bn-BD';
     this.handsFree = true;
-    this.wakeWordMode = true; // "Hey Aira" standby mode by default
+    this.wakeWordMode = true;
     this.isAwake = false;
     this.awakeTimer = null;
-    this.awakeDurationMs = 20000;
+    this.awakeDurationMs = 22000;
 
     this.isLive = false;
+    this.isListeningNow = false;
     this.isSpeaking = false;
     this.muted = false;
     this.rate = 1.02;
@@ -34,13 +38,9 @@ export class VoiceEngine {
     this.recognition = null;
     this.voices = [];
     this.audioCtx = null;
-    this.analyser = null;
-    this.micStream = null;
-    this.audioData = null;
     this.lipTimer = null;
     this.restartTimer = null;
 
-    this._initSpeechRecognition();
     this._initVoices();
   }
 
@@ -48,22 +48,32 @@ export class VoiceEngine {
     return Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
   }
 
-  playWakeChime() {
+  _ensureAudioCtx() {
     try {
       const AudioContextCls = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContextCls) return;
-      const ctx = this.audioCtx || new AudioContextCls();
-      if (ctx.state === 'suspended') ctx.resume();
+      if (!AudioContextCls) return null;
+      if (!this.audioCtx) this.audioCtx = new AudioContextCls();
+      if (this.audioCtx.state === 'suspended') this.audioCtx.resume();
+      return this.audioCtx;
+    } catch {
+      return null;
+    }
+  }
+
+  playWakeChime() {
+    try {
+      const ctx = this._ensureAudioCtx();
+      if (!ctx) return;
 
       const now = ctx.currentTime;
-      const notes = [587.33, 880.0]; // warm D5 -> A5 chime
+      const notes = [587.33, 880.0];
       notes.forEach((freq, idx) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.type = 'sine';
         osc.frequency.setValueAtTime(freq, now + idx * 0.09);
         gain.gain.setValueAtTime(0.001, now + idx * 0.09);
-        gain.gain.exponentialRampToValueAtTime(0.14, now + idx * 0.09 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.16, now + idx * 0.09 + 0.02);
         gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.09 + 0.24);
         osc.connect(gain);
         gain.connect(ctx.destination);
@@ -71,7 +81,7 @@ export class VoiceEngine {
         osc.stop(now + idx * 0.09 + 0.26);
       });
     } catch {
-      // Ignore audio errors
+      // Ignore chime errors
     }
   }
 
@@ -86,17 +96,19 @@ export class VoiceEngine {
     }, this.awakeDurationMs);
   }
 
-  _initSpeechRecognition() {
+  _createRecognition() {
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRec) return;
+    if (!SpeechRec) return null;
 
     const rec = new SpeechRec();
-    rec.continuous = true;
+    // Android Chrome works far more reliably with continuous = false + auto-restart
+    rec.continuous = !IS_MOBILE;
     rec.interimResults = true;
-    rec.maxAlternatives = 1;
+    rec.maxAlternatives = 3;
     rec.lang = this.lang;
 
     rec.onstart = () => {
+      this.isListeningNow = true;
       if (!this.isSpeaking) {
         this.callbacks.onStateChange?.(this.wakeWordMode && !this.isAwake ? 'standby' : 'listening');
       }
@@ -108,25 +120,34 @@ export class VoiceEngine {
 
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const res = event.results[i];
+        // Check all alternatives for wake-word match when in standby
+        let bestText = res[0].transcript;
+        if (this.wakeWordMode && !this.isAwake && res.length > 1) {
+          for (let a = 0; a < res.length; a++) {
+            if (WAKE_WORD_REGEX.test(res[a].transcript)) {
+              bestText = res[a].transcript;
+              break;
+            }
+          }
+        }
         if (res.isFinal) {
-          finalTranscript += res[0].transcript;
+          finalTranscript += bestText;
         } else {
-          interim += res[0].transcript;
+          interim += bestText;
         }
       }
 
       const combined = (finalTranscript || interim).trim();
 
-      // Barge-in: if user speaks while Aira is talking
+      // Always show what the mic hears so the user gets immediate visual feedback
+      if (interim.trim()) {
+        this.callbacks.onInterim?.(interim.trim());
+      }
+
+      // Barge-in: stop TTS if user starts speaking
       if (combined.length > 2 && this.isSpeaking) {
         if (!this.wakeWordMode || this.isAwake || WAKE_WORD_REGEX.test(combined)) {
           this.stopSpeaking();
-        }
-      }
-
-      if (interim.trim()) {
-        if (!this.wakeWordMode || this.isAwake || WAKE_WORD_REGEX.test(interim)) {
-          this.callbacks.onInterim?.(interim.trim());
         }
       }
 
@@ -137,9 +158,8 @@ export class VoiceEngine {
         if (this.wakeWordMode && !this.isAwake) {
           const match = text.match(WAKE_WORD_REGEX);
           if (!match) {
-            return; // Ignore background speech in standby until "Hey Aira"
+            return; // Wait for "Hey Aira"
           }
-          // Wake-word detected!
           this.playWakeChime();
           this._bumpAwakeWindow();
           this.callbacks.onStateChange?.('listening');
@@ -166,35 +186,58 @@ export class VoiceEngine {
     };
 
     rec.onerror = (event) => {
+      this.isListeningNow = false;
       if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
         this.isLive = false;
         this.isAwake = false;
-        this.callbacks.onError?.('Microphone permission denied. Please allow mic access in Chrome.');
+        this.callbacks.onError?.('Mic permission denied. Chrome settings-e giye Microphone Allow din.');
+        this.callbacks.onStateChange?.('idle');
+      } else if (event.error === 'audio-capture') {
+        this.isLive = false;
+        this.callbacks.onError?.('Mic busy or unavailable. Onno app-e mic bondho kore abar tap korun.');
         this.callbacks.onStateChange?.('idle');
       } else if (event.error !== 'no-speech' && event.error !== 'aborted') {
-        this.callbacks.onError?.(`Voice notice: ${event.error}`);
+        this.callbacks.onError?.(`Mic error: ${event.error}`);
       }
     };
 
     rec.onend = () => {
+      this.isListeningNow = false;
       if (this.isLive && this.handsFree && !this.isSpeaking) {
         clearTimeout(this.restartTimer);
         this.restartTimer = setTimeout(() => {
-          if (this.isLive && !this.isSpeaking) {
-            try {
-              this.recognition.lang = this.lang;
-              this.recognition.start();
-            } catch {
-              // Already running
-            }
+          if (this.isLive && !this.isSpeaking && !this.isListeningNow) {
+            this._startRecognitionInstance();
           }
-        }, 280);
+        }, IS_MOBILE ? 380 : 250);
       } else if (!this.isLive && !this.isSpeaking) {
         this.callbacks.onStateChange?.('idle');
       }
     };
 
-    this.recognition = rec;
+    return rec;
+  }
+
+  _startRecognitionInstance() {
+    if (!this.isRecognitionSupported()) return false;
+    try {
+      if (this.recognition) {
+        try {
+          this.recognition.onend = null;
+          this.recognition.onerror = null;
+          this.recognition.abort();
+        } catch {
+          // Ignore
+        }
+      }
+      this.recognition = this._createRecognition();
+      this.recognition.lang = this.lang;
+      this.recognition.start();
+      return true;
+    } catch (err) {
+      this.callbacks.onError?.(`Could not start mic: ${err.message}`);
+      return false;
+    }
   }
 
   _initVoices() {
@@ -224,90 +267,59 @@ export class VoiceEngine {
     }
   }
 
-  async startLive() {
+  /**
+   * Synchronous start inside click gesture (NO getUserMedia conflict on Android Chrome!)
+   */
+  startLive() {
     if (!this.isRecognitionSupported()) {
-      this.callbacks.onError?.('Speech Recognition is not supported in this browser. Open in Chrome or Edge.');
+      this.callbacks.onError?.('Browser-e Voice Mic support nei. Chrome-e open korun.');
       return false;
     }
 
+    // Unlock audio context on user tap
+    this._ensureAudioCtx();
+
     this.isLive = true;
     this.isAwake = !this.wakeWordMode;
-    await this._initMicVisualizer();
 
-    try {
-      this.recognition.lang = this.lang;
-      this.recognition.start();
-    } catch {
-      // May already be running
+    const ok = this._startRecognitionInstance();
+    if (ok) {
+      this.callbacks.onStateChange?.(this.wakeWordMode ? 'standby' : 'listening');
+    } else {
+      this.isLive = false;
+      this.callbacks.onStateChange?.('idle');
     }
-    this.callbacks.onStateChange?.(this.wakeWordMode ? 'standby' : 'listening');
-    return true;
+    return ok;
   }
 
   stopLive() {
     this.isLive = false;
     this.isAwake = false;
+    this.isListeningNow = false;
     clearTimeout(this.restartTimer);
     clearTimeout(this.awakeTimer);
-    try {
-      this.recognition?.stop();
-    } catch {
-      // Ignore
+    if (this.recognition) {
+      try {
+        this.recognition.onend = null;
+        this.recognition.stop();
+      } catch {
+        // Ignore
+      }
     }
-    this._stopMicVisualizer();
     if (!this.isSpeaking) {
       this.callbacks.onStateChange?.('idle');
     }
   }
 
-  async _initMicVisualizer() {
-    if (this.analyser || !navigator.mediaDevices?.getUserMedia) return;
-    try {
-      this.micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const AudioContextCls = window.AudioContext || window.webkitAudioContext;
-      this.audioCtx = new AudioContextCls();
-      const source = this.audioCtx.createMediaStreamSource(this.micStream);
-      this.analyser = this.audioCtx.createAnalyser();
-      this.analyser.fftSize = 64;
-      source.connect(this.analyser);
-      this.audioData = new Uint8Array(this.analyser.frequencyBinCount);
-    } catch {
-      // Visualizer falls back gracefully
-    }
-  }
-
-  _stopMicVisualizer() {
-    if (this.micStream) {
-      this.micStream.getTracks().forEach((t) => t.stop());
-      this.micStream = null;
-    }
-    if (this.audioCtx) {
-      this.audioCtx.close().catch(() => {});
-      this.audioCtx = null;
-    }
-    this.analyser = null;
-    this.audioData = null;
-  }
-
   getMicLevel() {
-    if (!this.analyser || !this.audioData) return 0;
-    this.analyser.getByteFrequencyData(this.audioData);
-    let sum = 0;
-    for (let i = 0; i < this.audioData.length; i++) sum += this.audioData[i];
-    return Math.min(1, sum / (this.audioData.length * 140));
+    // Synthetic reactive level (keeps mic hardware 100% free for Android SpeechRecognition)
+    return this.isListeningNow ? 0.45 : 0;
   }
 
   setLanguage(lang) {
     this.lang = lang;
-    if (this.recognition) {
-      this.recognition.lang = lang;
-      if (this.isLive && !this.isSpeaking) {
-        try {
-          this.recognition.stop();
-        } catch {
-          // Will auto-restart with new language
-        }
-      }
+    if (this.isLive && !this.isSpeaking) {
+      this._startRecognitionInstance();
     }
   }
 
@@ -344,9 +356,12 @@ export class VoiceEngine {
       return;
     }
 
-    if (this.isLive) {
+    // Pause recognition while speaking to prevent echo loop
+    if (this.isLive && this.recognition) {
       try {
-        this.recognition?.stop();
+        this.recognition.onend = null;
+        this.recognition.stop();
+        this.isListeningNow = false;
       } catch {
         // Ignore
       }
@@ -399,14 +414,9 @@ export class VoiceEngine {
         clearTimeout(this.restartTimer);
         this.restartTimer = setTimeout(() => {
           if (this.isLive && !this.isSpeaking) {
-            try {
-              this.recognition.lang = this.lang;
-              this.recognition.start();
-            } catch {
-              // Ignore
-            }
+            this._startRecognitionInstance();
           }
-        }, 320);
+        }, 380);
       } else {
         this.callbacks.onStateChange?.('idle');
       }

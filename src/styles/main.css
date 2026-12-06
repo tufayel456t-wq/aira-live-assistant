@@ -766,15 +766,23 @@ body {
 /* Responsive Adjustments */
 @media (max-width: 640px) {
   .top-bar {
-    padding: 14px 16px;
+    padding: 12px 14px;
+    align-items: flex-start;
+  }
+
+  .brand-block {
+    flex-direction: column;
+    gap: 2px;
   }
 
   .brand-name {
-    font-size: 1.65rem;
+    font-size: 1.5rem;
   }
 
   .status-text {
-    display: none;
+    display: block;
+    font-size: 0.72rem;
+    max-width: 170px;
   }
 
   .caption-area {

@@ -123,6 +123,7 @@ voice = new VoiceEngine({
   },
   onError(msg) {
     statusText.textContent = msg;
+    airaCaptionEl.textContent = msg;
   },
 });
 
@@ -366,12 +367,13 @@ async function loadAvatarFromUrl(url, save = true) {
 }
 
 // Event Listeners
-btnMic.addEventListener('click', async () => {
+btnMic.addEventListener('click', () => {
   if (voice.isSpeaking) {
     voice.stopSpeaking();
     if (!voice.isLive) {
-      await voice.startLive();
+      voice.startLive();
     } else {
+      voice._startRecognitionInstance();
       updateVoiceUI('listening');
     }
     return;
@@ -380,7 +382,7 @@ btnMic.addEventListener('click', async () => {
   if (voice.isLive) {
     voice.stopLive();
   } else {
-    await voice.startLive();
+    voice.startLive();
   }
 });
 
