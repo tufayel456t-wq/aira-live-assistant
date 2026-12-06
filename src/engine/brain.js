@@ -4,11 +4,6 @@ export const PROVIDER_DEFAULTS = {
     model: 'openai',
     needsKey: false,
   },
-  'local-smart': {
-    endpoint: '',
-    model: 'aira-companion-v1',
-    needsKey: false,
-  },
   groq: {
     endpoint: 'https://api.groq.com/openai/v1/chat/completions',
     model: 'llama-3.3-70b-versatile',
@@ -19,6 +14,11 @@ export const PROVIDER_DEFAULTS = {
     model: 'gemini-2.5-flash',
     needsKey: true,
   },
+  deepseek: {
+    endpoint: 'https://api.deepseek.com/chat/completions',
+    model: 'deepseek-chat',
+    needsKey: true,
+  },
   openrouter: {
     endpoint: 'https://openrouter.ai/api/v1/chat/completions',
     model: 'meta-llama/llama-3.3-70b-instruct:free',
@@ -27,6 +27,11 @@ export const PROVIDER_DEFAULTS = {
   ollama: {
     endpoint: 'http://localhost:11434/v1/chat/completions',
     model: 'llama3.2',
+    needsKey: false,
+  },
+  'local-smart': {
+    endpoint: '',
+    model: 'aira-companion-v1',
     needsKey: false,
   },
 };
@@ -47,10 +52,27 @@ export class AiraBrain {
   }
 
   configure(cfg) {
-    this.provider = cfg.provider || 'free-live';
-    this.endpoint = cfg.endpoint || PROVIDER_DEFAULTS[this.provider]?.endpoint || '';
-    this.model = cfg.model || PROVIDER_DEFAULTS[this.provider]?.model || '';
-    this.apiKey = cfg.apiKey || '';
+    let provider = cfg.provider || 'free-live';
+    const apiKey = (cfg.apiKey || '').trim();
+
+    // Auto-route if user pasted a Gemini/Groq/OpenRouter key into the wrong provider
+    if (apiKey && provider !== 'free-live' && provider !== 'local-smart') {
+      if (apiKey.startsWith('AIza') && provider !== 'gemini') {
+        provider = 'gemini';
+        cfg = { ...cfg, endpoint: PROVIDER_DEFAULTS.gemini.endpoint, model: PROVIDER_DEFAULTS.gemini.model };
+      } else if (apiKey.startsWith('gsk_') && provider !== 'groq') {
+        provider = 'groq';
+        cfg = { ...cfg, endpoint: PROVIDER_DEFAULTS.groq.endpoint, model: PROVIDER_DEFAULTS.groq.model };
+      } else if (apiKey.startsWith('sk-or-') && provider !== 'openrouter') {
+        provider = 'openrouter';
+        cfg = { ...cfg, endpoint: PROVIDER_DEFAULTS.openrouter.endpoint, model: PROVIDER_DEFAULTS.openrouter.model };
+      }
+    }
+
+    this.provider = provider;
+    this.endpoint = cfg.endpoint || PROVIDER_DEFAULTS[provider]?.endpoint || '';
+    this.model = cfg.model || PROVIDER_DEFAULTS[provider]?.model || '';
+    this.apiKey = apiKey;
     this.persona = cfg.persona || DEFAULT_PERSONA;
   }
 
@@ -97,14 +119,15 @@ Then write only natural spoken dialogue (no markdown, no asterisks, no bullet po
     return parsed;
   }
 
-  async _callOpenAICompatible() {
+  async _callOpenAICompatible(modelOverride) {
     const headers = { 'Content-Type': 'application/json' };
     if (this.apiKey) {
       headers.Authorization = `Bearer ${this.apiKey}`;
     }
 
+    const activeModel = modelOverride || this.model;
     const body = {
-      model: this.model,
+      model: activeModel,
       temperature: 0.85,
       max_tokens: 220,
       messages: [{ role: 'system', content: this._buildSystemPrompt() }, ...this.history],
@@ -120,18 +143,32 @@ Then write only natural spoken dialogue (no markdown, no asterisks, no bullet po
     });
 
     if (!res.ok) {
-      throw new Error(`API error ${res.status}. Check endpoint/key in Settings.`);
+      // Auto-fallback for Groq if selected model returns 404
+      if (res.status === 404 && this.provider === 'groq' && !modelOverride) {
+        return this._callOpenAICompatible('llama-3.1-8b-instant');
+      }
+      let detail = `API error ${res.status}`;
+      try {
+        const errJson = await res.json();
+        if (errJson?.error?.message) {
+          detail = `${res.status}: ${errJson.error.message.slice(0, 90)}`;
+        }
+      } catch {
+        // Ignore parse error
+      }
+      throw new Error(detail);
     }
 
     const data = await res.json();
     return data.choices?.[0]?.message?.content?.trim() || '[EMOTION: calm] Hmm, ami thik sunte paini, abar bolo?';
   }
 
-  async _callGemini() {
+  async _callGemini(modelOverride) {
     if (!this.apiKey) {
       throw new Error('Gemini API key missing in Settings.');
     }
-    const url = `${this.endpoint.replace(/\/$/, '')}/${this.model}:generateContent?key=${encodeURIComponent(this.apiKey)}`;
+    const activeModel = modelOverride || this.model || 'gemini-2.5-flash';
+    const url = `${this.endpoint.replace(/\/$/, '')}/${activeModel}:generateContent?key=${encodeURIComponent(this.apiKey)}`;
     const contents = this.history.map((m) => ({
       role: m.role === 'assistant' ? 'model' : 'user',
       parts: [{ text: m.content }],
@@ -148,7 +185,19 @@ Then write only natural spoken dialogue (no markdown, no asterisks, no bullet po
     });
 
     if (!res.ok) {
-      throw new Error(`Gemini error ${res.status}. Check API key in Settings.`);
+      if (res.status === 404 && !modelOverride) {
+        return this._callGemini('gemini-2.0-flash');
+      }
+      let detail = `Gemini ${res.status}`;
+      try {
+        const errJson = await res.json();
+        if (errJson?.error?.message) {
+          detail = `${res.status}: ${errJson.error.message.slice(0, 90)}`;
+        }
+      } catch {
+        // Ignore
+      }
+      throw new Error(detail);
     }
 
     const data = await res.json();
