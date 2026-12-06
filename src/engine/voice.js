@@ -202,7 +202,7 @@ export class VoiceEngine {
       this.voices = window.speechSynthesis ? window.speechSynthesis.getVoices() : [];
       this.callbacks.onVoicesLoaded?.(this.voices);
     };
-    load();
+    setTimeout(load, 0);
     if (window.speechSynthesis && 'onvoiceschanged' in window.speechSynthesis) {
       window.speechSynthesis.onvoiceschanged = load;
     }

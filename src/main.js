@@ -70,12 +70,25 @@ const btnSaveSettings = document.getElementById('btn-save-settings');
 const emoChips = document.querySelectorAll('.emo-chip');
 
 // Core Engines
-const avatar = new Avatar3DEngine(canvas);
+let avatar;
+try {
+  avatar = new Avatar3DEngine(canvas);
+} catch (err) {
+  console.error('3D Avatar init failed:', err);
+  avatar = {
+    setEmotion() {},
+    setSpeaking() {},
+    pulseSpeech() {},
+    async loadGLBAvatar() { throw new Error('WebGL unavailable'); },
+    resetToBuiltin() {},
+  };
+}
 const brain = new AiraBrain();
 let isProcessing = false;
 let currentVoiceState = 'idle';
 
-const voice = new VoiceEngine({
+let voice = null;
+voice = new VoiceEngine({
   onStateChange(state) {
     currentVoiceState = state;
     updateVoiceUI(state);
@@ -309,7 +322,7 @@ function saveSettings() {
 }
 
 function populateVoiceSelect(voices) {
-  const current = voice.selectedVoiceURI;
+  const current = voice ? voice.selectedVoiceURI : '';
   selectTtsVoice.innerHTML = '<option value="">Auto-select best female voice</option>';
   voices.forEach((v) => {
     const opt = document.createElement('option');
