@@ -333,16 +333,29 @@ export class VoiceEngine {
 
     const hasBengaliScript = /[\u0980-\u09FF]/.test(text);
     const preferredLang = hasBengaliScript ? 'bn' : this.lang.startsWith('bn') ? 'bn' : 'en';
-    const femaleHints = ['female', 'samantha', 'aria', 'jenny', 'zira', 'google', 'tanisha', 'priya', 'nabanita', 'kalpana', 'sara', 'victoria', 'karen', 'moira'];
+
+    const femaleHints = [
+      'female', 'woman', 'girl', 'bnf', 'baf', 'sfg', 'iol', 'iog',
+      'samantha', 'aria', 'jenny', 'zira', 'tanisha', 'priya', 'nabanita',
+      'kalpana', 'sara', 'victoria', 'karen', 'moira', 'heera', 'neerja',
+      'swara', 'shruti', 'ava', 'emma', 'olivia', 'sophia', 'luna', 'fiona',
+    ];
+    const maleHints = [
+      'male', 'man', 'boy', 'bnm', 'bam', 'pradeep', 'bashkar', 'david',
+      'mark', 'alex', 'daniel', 'guy', 'andrew', 'brian', 'christopher',
+      'eric', 'roger', 'steffan', 'rishi', 'madhur', 'arjun',
+    ];
 
     const scoreVoice = (v) => {
       let score = 0;
       const l = v.lang.toLowerCase();
-      const n = v.name.toLowerCase();
-      if (l.startsWith(preferredLang)) score += 10;
+      const n = `${v.name} ${v.voiceURI}`.toLowerCase();
+      if (l.startsWith(preferredLang)) score += 12;
       else if (l.startsWith('en')) score += 4;
-      if (femaleHints.some((h) => n.includes(h))) score += 5;
-      if (n.includes('natural') || n.includes('neural') || n.includes('google')) score += 3;
+
+      if (femaleHints.some((h) => n.includes(h))) score += 14;
+      if (maleHints.some((h) => n.includes(h))) score -= 18;
+      if (n.includes('natural') || n.includes('neural')) score += 3;
       return score;
     };
 

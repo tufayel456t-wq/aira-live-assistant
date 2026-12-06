@@ -58,12 +58,16 @@ const modelFetchStatus = document.getElementById('model-fetch-status');
 const inputModel = document.getElementById('input-model');
 const apiKeyWrap = document.getElementById('api-key-wrap');
 const inputApiKey = document.getElementById('input-apikey');
+const btnToggleKey = document.getElementById('btn-toggle-key');
+const btnTestApi = document.getElementById('btn-test-api');
+const apiTestStatus = document.getElementById('api-test-status');
 const inputPersona = document.getElementById('input-persona');
 
 const toggleWakeWord = document.getElementById('toggle-wakeword');
 const toggleHandsFree = document.getElementById('toggle-handsfree');
 const selectSpeechLang = document.getElementById('select-speech-lang');
 const selectTtsVoice = document.getElementById('select-tts-voice');
+const btnTestVoice = document.getElementById('btn-test-voice');
 const rangeRate = document.getElementById('range-rate');
 const valRate = document.getElementById('val-rate');
 const rangePitch = document.getElementById('range-pitch');
@@ -255,7 +259,7 @@ function loadSettings() {
   toggleHandsFree.checked = saved.handsFree !== false;
   selectSpeechLang.value = saved.speechLang || 'bn-BD';
   rangeRate.value = saved.rate || 1.02;
-  rangePitch.value = saved.pitch || 1.08;
+  rangePitch.value = saved.pitch || 1.2;
   valRate.textContent = `${Number(rangeRate.value).toFixed(2)}x`;
   valPitch.textContent = Number(rangePitch.value).toFixed(2);
 
@@ -292,7 +296,7 @@ function updateProviderFields(provider, saved = {}) {
   inputApiKey.value = saved.provider === provider && saved.apiKey ? saved.apiKey : '';
 }
 
-function saveSettings() {
+function saveSettings(closeDrawer = true) {
   const payload = {
     provider: selectProvider.value,
     endpoint: inputEndpoint.value.trim(),
@@ -320,9 +324,11 @@ function saveSettings() {
   updateWakePill();
 
   brain.configure(payload);
-  settingsDrawer.classList.remove('open');
-  settingsDrawer.setAttribute('aria-hidden', 'true');
-  statusText.textContent = 'Settings saved';
+  if (closeDrawer) {
+    settingsDrawer.classList.remove('open');
+    settingsDrawer.setAttribute('aria-hidden', 'true');
+  }
+  statusText.textContent = `Saved (${payload.provider}${payload.model ? ' · ' + payload.model : ''})`;
 }
 
 function populateVoiceSelect(voices) {
@@ -498,22 +504,72 @@ selectProvider.addEventListener('change', () => {
   updateProviderFields(selectProvider.value);
   selectModel.innerHTML = '<option value="">Tap "Load" to fetch all models...</option>';
   modelFetchStatus.textContent = '';
+  apiTestStatus.textContent = '';
+  saveSettings(false);
 });
 
-btnFetchModels.addEventListener('click', handleFetchModels);
+btnFetchModels.addEventListener('click', async () => {
+  await handleFetchModels();
+  saveSettings(false);
+});
 
 selectModel.addEventListener('change', () => {
   if (selectModel.value) {
     inputModel.value = selectModel.value;
+    saveSettings(false);
   }
+});
+
+// Auto-save whenever any setting field changes (so closing with X never loses API key/model/voice!)
+[inputEndpoint, inputApiKey, inputModel, inputPersona].forEach((el) => {
+  el.addEventListener('change', () => saveSettings(false));
+  el.addEventListener('blur', () => saveSettings(false));
+});
+
+[toggleWakeWord, toggleHandsFree, selectSpeechLang, selectTtsVoice].forEach((el) => {
+  el.addEventListener('change', () => saveSettings(false));
+});
+
+btnToggleKey.addEventListener('click', () => {
+  const hidden = inputApiKey.type === 'password';
+  inputApiKey.type = hidden ? 'text' : 'password';
+  btnToggleKey.textContent = hidden ? 'Hide' : 'Show';
+});
+
+btnTestApi.addEventListener('click', async () => {
+  saveSettings(false);
+  apiTestStatus.textContent = 'Testing connection...';
+  btnTestApi.disabled = true;
+  try {
+    const reply = await brain.respond('Say hi in 3 words');
+    if (reply.text.includes('(Note:')) {
+      apiTestStatus.textContent = `Failed: ${reply.text.split('(Note:')[1].replace(/\)$/, '').trim()}`;
+    } else {
+      apiTestStatus.textContent = `Connected! Aira replied: "${reply.text}"`;
+    }
+  } catch (err) {
+    apiTestStatus.textContent = `Failed: ${err.message}`;
+  } finally {
+    btnTestApi.disabled = false;
+  }
+});
+
+btnTestVoice.addEventListener('click', () => {
+  saveSettings(false);
+  const sample = voice.lang.startsWith('bn')
+    ? 'হ্যালো! আমি আইরা, এখন কি আমার কণ্ঠ মেয়ের মতো শোনাচ্ছে?'
+    : 'Hi! I am Aira, how does my voice sound now?';
+  voice.speak(sample, 'happy');
 });
 
 rangeRate.addEventListener('input', () => {
   valRate.textContent = `${Number(rangeRate.value).toFixed(2)}x`;
+  saveSettings(false);
 });
 
 rangePitch.addEventListener('input', () => {
   valPitch.textContent = Number(rangePitch.value).toFixed(2);
+  saveSettings(false);
 });
 
 btnLoadRpm.addEventListener('click', () => {
@@ -536,7 +592,7 @@ btnResetAvatar.addEventListener('click', () => {
   statusText.textContent = 'Using built-in 3D avatar';
 });
 
-btnSaveSettings.addEventListener('click', saveSettings);
+btnSaveSettings.addEventListener('click', () => saveSettings(true));
 
 // Initial Boot
 loadSettings();
