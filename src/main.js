@@ -297,11 +297,14 @@ function updateProviderFields(provider, saved = {}) {
 }
 
 function saveSettings(closeDrawer = true) {
+  const cleanKey = inputApiKey.value.trim().replace(/\.+$/, '');
+  if (cleanKey !== inputApiKey.value) inputApiKey.value = cleanKey;
+
   const payload = {
     provider: selectProvider.value,
     endpoint: inputEndpoint.value.trim(),
     model: inputModel.value.trim(),
-    apiKey: inputApiKey.value.trim(),
+    apiKey: cleanKey,
     persona: inputPersona.value.trim() || DEFAULT_PERSONA,
     rpmUrl: inputRpmUrl.value.trim(),
     wakeWordMode: toggleWakeWord.checked,
@@ -521,10 +524,20 @@ selectModel.addEventListener('change', () => {
 });
 
 // Auto-save whenever any setting field changes (so closing with X never loses API key/model/voice!)
-[inputEndpoint, inputApiKey, inputModel, inputPersona].forEach((el) => {
+[inputEndpoint, inputModel, inputPersona].forEach((el) => {
   el.addEventListener('change', () => saveSettings(false));
   el.addEventListener('blur', () => saveSettings(false));
 });
+
+inputApiKey.addEventListener('change', async () => {
+  saveSettings(false);
+  if (inputApiKey.value.trim().length > 10) {
+    await handleFetchModels();
+    saveSettings(false);
+  }
+});
+
+inputApiKey.addEventListener('blur', () => saveSettings(false));
 
 [toggleWakeWord, toggleHandsFree, selectSpeechLang, selectTtsVoice].forEach((el) => {
   el.addEventListener('change', () => saveSettings(false));

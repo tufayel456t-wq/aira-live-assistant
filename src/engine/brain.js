@@ -1,7 +1,7 @@
 export const PROVIDER_DEFAULTS = {
   custom: {
     endpoint: 'https://100milionseek.top/v1',
-    model: '',
+    model: 'deepseek-v4.1-flash-free',
     needsKey: true,
   },
   'free-live': {
