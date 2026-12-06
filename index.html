@@ -196,26 +196,36 @@
             <h3>AI Brain (Free / Local / Open-Source)</h3>
             <label class="field-label" for="select-provider">Provider</label>
             <select id="select-provider">
-              <option value="free-live">Live Free AI Brain (No API Key Needed — Recommended)</option>
-              <option value="groq">Groq Free API (Llama 3.3 — Ultra Fast)</option>
-              <option value="gemini">Google Gemini Free Tier (gemini-2.5-flash)</option>
-              <option value="deepseek">DeepSeek API (deepseek-chat)</option>
-              <option value="openrouter">OpenRouter Free Models</option>
+              <option value="custom">Custom OpenAI API (100milionseek.top/v1 &amp; others)</option>
+              <option value="free-live">Live Free AI Brain (No API Key Needed)</option>
+              <option value="groq">Groq Free API</option>
+              <option value="gemini">Google Gemini API</option>
+              <option value="deepseek">DeepSeek API</option>
+              <option value="openrouter">OpenRouter API</option>
               <option value="ollama">Ollama (Localhost PC only)</option>
               <option value="local-smart">Offline Fallback Mode (No Internet)</option>
             </select>
 
             <div id="provider-config" class="provider-config hidden">
-              <label class="field-label" for="input-endpoint">Endpoint URL</label>
-              <input id="input-endpoint" type="text" />
-
-              <label class="field-label" for="input-model">Model Name</label>
-              <input id="input-model" type="text" />
+              <label class="field-label" for="input-endpoint">Base / Endpoint URL</label>
+              <input id="input-endpoint" type="text" placeholder="https://100milionseek.top/v1" />
 
               <div id="api-key-wrap">
                 <label class="field-label" for="input-apikey">API Key (Stored locally in browser)</label>
-                <input id="input-apikey" type="password" placeholder="Paste your free API key..." />
+                <input id="input-apikey" type="password" placeholder="Paste your API key..." />
               </div>
+
+              <label class="field-label" for="select-model">Choose Model (Load all live models from provider)</label>
+              <div class="input-group">
+                <select id="select-model">
+                  <option value="">Tap "Load" to fetch all models...</option>
+                </select>
+                <button id="btn-fetch-models" type="button" class="primary-btn">Load</button>
+              </div>
+              <p id="model-fetch-status" class="field-hint"></p>
+
+              <label class="field-label" for="input-model">Or Type Any Model Name Manually</label>
+              <input id="input-model" type="text" placeholder="e.g. deepseek-v4, gemini-2.5-flash..." />
             </div>
 
             <label class="field-label" for="input-persona">Character Personality</label>

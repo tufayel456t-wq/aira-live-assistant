@@ -1,11 +1,16 @@
 export const PROVIDER_DEFAULTS = {
+  custom: {
+    endpoint: 'https://100milionseek.top/v1',
+    model: '',
+    needsKey: true,
+  },
   'free-live': {
     endpoint: 'https://text.pollinations.ai/openai',
     model: 'openai',
     needsKey: false,
   },
   groq: {
-    endpoint: 'https://api.groq.com/openai/v1/chat/completions',
+    endpoint: 'https://api.groq.com/openai/v1',
     model: 'llama-3.3-70b-versatile',
     needsKey: true,
   },
@@ -15,17 +20,17 @@ export const PROVIDER_DEFAULTS = {
     needsKey: true,
   },
   deepseek: {
-    endpoint: 'https://api.deepseek.com/chat/completions',
+    endpoint: 'https://api.deepseek.com/v1',
     model: 'deepseek-chat',
     needsKey: true,
   },
   openrouter: {
-    endpoint: 'https://openrouter.ai/api/v1/chat/completions',
+    endpoint: 'https://openrouter.ai/api/v1',
     model: 'meta-llama/llama-3.3-70b-instruct:free',
     needsKey: true,
   },
   ollama: {
-    endpoint: 'http://localhost:11434/v1/chat/completions',
+    endpoint: 'http://localhost:11434/v1',
     model: 'llama3.2',
     needsKey: false,
   },
@@ -41,6 +46,68 @@ export const DEFAULT_PERSONA =
 
 const VALID_EMOTIONS = ['calm', 'happy', 'playful', 'loving', 'shy', 'curious', 'excited', 'sad', 'concerned'];
 
+function getChatCompletionsUrl(provider, rawEndpoint) {
+  const clean = (rawEndpoint || '').trim().replace(/\/+$/, '');
+  if (!clean) return '';
+  if (provider === 'free-live') return clean;
+  if (clean.endsWith('/chat/completions')) return clean;
+  return `${clean}/chat/completions`;
+}
+
+function getModelsListUrl(provider, rawEndpoint, apiKey) {
+  const clean = (rawEndpoint || '').trim().replace(/\/+$/, '');
+  if (!clean) return '';
+  if (provider === 'gemini') {
+    const base = clean.endsWith('/models') ? clean : `${clean}/models`;
+    return `${base}?key=${encodeURIComponent(apiKey || '')}`;
+  }
+  const base = clean.replace(/\/chat\/completions$/, '');
+  return `${base}/models`;
+}
+
+export async function fetchAvailableModels(provider, endpoint, apiKey) {
+  if (provider === 'free-live') return ['openai', 'mistral', 'llama'];
+  if (provider === 'local-smart') return ['aira-companion-v1'];
+
+  const url = getModelsListUrl(provider, endpoint, apiKey);
+  if (!url) throw new Error('Endpoint URL is empty');
+
+  const headers = {};
+  if (provider !== 'gemini' && apiKey) {
+    headers.Authorization = `Bearer ${apiKey.trim()}`;
+  }
+
+  const res = await fetch(url, { method: 'GET', headers });
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`;
+    try {
+      const errJson = await res.json();
+      if (errJson?.error?.message) detail = `${res.status}: ${errJson.error.message.slice(0, 80)}`;
+    } catch {
+      // Ignore
+    }
+    throw new Error(detail);
+  }
+
+  const data = await res.json();
+  let models = [];
+
+  if (provider === 'gemini' && Array.isArray(data.models)) {
+    models = data.models
+      .filter((m) => !m.supportedGenerationMethods || m.supportedGenerationMethods.includes('generateContent'))
+      .map((m) => String(m.name || '').replace(/^models\//, ''))
+      .filter(Boolean);
+  } else if (Array.isArray(data.data)) {
+    models = data.data.map((m) => m.id || m.name).filter(Boolean);
+  } else if (Array.isArray(data.models)) {
+    models = data.models.map((m) => m.id || m.name).filter(Boolean);
+  } else if (Array.isArray(data)) {
+    models = data.map((m) => (typeof m === 'string' ? m : m.id || m.name)).filter(Boolean);
+  }
+
+  return [...new Set(models)].sort();
+}
+
 export class AiraBrain {
   constructor() {
     this.provider = 'free-live';
@@ -52,27 +119,11 @@ export class AiraBrain {
   }
 
   configure(cfg) {
-    let provider = cfg.provider || 'free-live';
-    const apiKey = (cfg.apiKey || '').trim();
-
-    // Auto-route if user pasted a Gemini/Groq/OpenRouter key into the wrong provider
-    if (apiKey && provider !== 'free-live' && provider !== 'local-smart') {
-      if (apiKey.startsWith('AIza') && provider !== 'gemini') {
-        provider = 'gemini';
-        cfg = { ...cfg, endpoint: PROVIDER_DEFAULTS.gemini.endpoint, model: PROVIDER_DEFAULTS.gemini.model };
-      } else if (apiKey.startsWith('gsk_') && provider !== 'groq') {
-        provider = 'groq';
-        cfg = { ...cfg, endpoint: PROVIDER_DEFAULTS.groq.endpoint, model: PROVIDER_DEFAULTS.groq.model };
-      } else if (apiKey.startsWith('sk-or-') && provider !== 'openrouter') {
-        provider = 'openrouter';
-        cfg = { ...cfg, endpoint: PROVIDER_DEFAULTS.openrouter.endpoint, model: PROVIDER_DEFAULTS.openrouter.model };
-      }
-    }
-
+    const provider = cfg.provider || 'free-live';
     this.provider = provider;
-    this.endpoint = cfg.endpoint || PROVIDER_DEFAULTS[provider]?.endpoint || '';
-    this.model = cfg.model || PROVIDER_DEFAULTS[provider]?.model || '';
-    this.apiKey = apiKey;
+    this.endpoint = (cfg.endpoint || PROVIDER_DEFAULTS[provider]?.endpoint || '').trim();
+    this.model = (cfg.model || PROVIDER_DEFAULTS[provider]?.model || '').trim();
+    this.apiKey = (cfg.apiKey || '').trim();
     this.persona = cfg.persona || DEFAULT_PERSONA;
   }
 
@@ -119,39 +170,39 @@ Then write only natural spoken dialogue (no markdown, no asterisks, no bullet po
     return parsed;
   }
 
-  async _callOpenAICompatible(modelOverride) {
+  async _callOpenAICompatible() {
+    if (!this.model) {
+      throw new Error('Model name empty. Settings-e giye "Load" chap diye ekta model select korun.');
+    }
+
+    const url = getChatCompletionsUrl(this.provider, this.endpoint);
     const headers = { 'Content-Type': 'application/json' };
     if (this.apiKey) {
       headers.Authorization = `Bearer ${this.apiKey}`;
     }
 
-    const activeModel = modelOverride || this.model;
     const body = {
-      model: activeModel,
+      model: this.model,
       temperature: 0.85,
-      max_tokens: 220,
+      max_tokens: 240,
       messages: [{ role: 'system', content: this._buildSystemPrompt() }, ...this.history],
     };
     if (this.provider === 'free-live') {
       body.seed = Math.floor(Math.random() * 1000000);
     }
 
-    const res = await fetch(this.endpoint, {
+    const res = await fetch(url, {
       method: 'POST',
       headers,
       body: JSON.stringify(body),
     });
 
     if (!res.ok) {
-      // Auto-fallback for Groq if selected model returns 404
-      if (res.status === 404 && this.provider === 'groq' && !modelOverride) {
-        return this._callOpenAICompatible('llama-3.1-8b-instant');
-      }
       let detail = `API error ${res.status}`;
       try {
         const errJson = await res.json();
         if (errJson?.error?.message) {
-          detail = `${res.status}: ${errJson.error.message.slice(0, 90)}`;
+          detail = `${res.status}: ${errJson.error.message.slice(0, 100)}`;
         }
       } catch {
         // Ignore parse error
@@ -163,12 +214,15 @@ Then write only natural spoken dialogue (no markdown, no asterisks, no bullet po
     return data.choices?.[0]?.message?.content?.trim() || '[EMOTION: calm] Hmm, ami thik sunte paini, abar bolo?';
   }
 
-  async _callGemini(modelOverride) {
+  async _callGemini() {
     if (!this.apiKey) {
       throw new Error('Gemini API key missing in Settings.');
     }
-    const activeModel = modelOverride || this.model || 'gemini-2.5-flash';
-    const url = `${this.endpoint.replace(/\/$/, '')}/${activeModel}:generateContent?key=${encodeURIComponent(this.apiKey)}`;
+    if (!this.model) {
+      throw new Error('Gemini model empty. Settings-e "Load" chap diye model select korun.');
+    }
+    const base = this.endpoint.replace(/\/+$/, '');
+    const url = `${base}/${this.model}:generateContent?key=${encodeURIComponent(this.apiKey)}`;
     const contents = this.history.map((m) => ({
       role: m.role === 'assistant' ? 'model' : 'user',
       parts: [{ text: m.content }],
@@ -180,19 +234,16 @@ Then write only natural spoken dialogue (no markdown, no asterisks, no bullet po
       body: JSON.stringify({
         system_instruction: { parts: [{ text: this._buildSystemPrompt() }] },
         contents,
-        generationConfig: { temperature: 0.85, maxOutputTokens: 220 },
+        generationConfig: { temperature: 0.85, maxOutputTokens: 240 },
       }),
     });
 
     if (!res.ok) {
-      if (res.status === 404 && !modelOverride) {
-        return this._callGemini('gemini-2.0-flash');
-      }
       let detail = `Gemini ${res.status}`;
       try {
         const errJson = await res.json();
         if (errJson?.error?.message) {
-          detail = `${res.status}: ${errJson.error.message.slice(0, 90)}`;
+          detail = `${res.status}: ${errJson.error.message.slice(0, 100)}`;
         }
       } catch {
         // Ignore

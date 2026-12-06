@@ -1,7 +1,7 @@
 import './styles/main.css';
 import { Avatar3DEngine, EMOTION_PROFILES } from './engine/avatar3d.js';
 import { VoiceEngine } from './engine/voice.js';
-import { AiraBrain, PROVIDER_DEFAULTS, DEFAULT_PERSONA } from './engine/brain.js';
+import { AiraBrain, PROVIDER_DEFAULTS, DEFAULT_PERSONA, fetchAvailableModels } from './engine/brain.js';
 
 const STORAGE_KEY = 'aira_studio_settings_v2';
 
@@ -52,6 +52,9 @@ const btnResetAvatar = document.getElementById('btn-reset-avatar');
 const selectProvider = document.getElementById('select-provider');
 const providerConfig = document.getElementById('provider-config');
 const inputEndpoint = document.getElementById('input-endpoint');
+const selectModel = document.getElementById('select-model');
+const btnFetchModels = document.getElementById('btn-fetch-models');
+const modelFetchStatus = document.getElementById('model-fetch-status');
 const inputModel = document.getElementById('input-model');
 const apiKeyWrap = document.getElementById('api-key-wrap');
 const inputApiKey = document.getElementById('input-apikey');
@@ -452,8 +455,57 @@ btnCloseSettings.addEventListener('click', () => {
   settingsDrawer.setAttribute('aria-hidden', 'true');
 });
 
+async function handleFetchModels() {
+  const provider = selectProvider.value;
+  const endpoint = inputEndpoint.value.trim();
+  const apiKey = inputApiKey.value.trim();
+
+  modelFetchStatus.textContent = 'Loading all models from provider...';
+  btnFetchModels.disabled = true;
+
+  try {
+    const models = await fetchAvailableModels(provider, endpoint, apiKey);
+    selectModel.innerHTML = '';
+    if (!models.length) {
+      selectModel.innerHTML = '<option value="">No models returned — type manually below</option>';
+      modelFetchStatus.textContent = '0 models returned. Type model name below.';
+      return;
+    }
+
+    const currentVal = inputModel.value.trim();
+    models.forEach((id) => {
+      const opt = document.createElement('option');
+      opt.value = id;
+      opt.textContent = id;
+      if (id === currentVal) opt.selected = true;
+      selectModel.appendChild(opt);
+    });
+
+    if (!currentVal || !models.includes(currentVal)) {
+      inputModel.value = models[0];
+      selectModel.value = models[0];
+    }
+
+    modelFetchStatus.textContent = `Loaded ${models.length} models! Pick any model you like.`;
+  } catch (err) {
+    modelFetchStatus.textContent = `Could not fetch models (${err.message}). Check URL/API key or type model name manually.`;
+  } finally {
+    btnFetchModels.disabled = false;
+  }
+}
+
 selectProvider.addEventListener('change', () => {
   updateProviderFields(selectProvider.value);
+  selectModel.innerHTML = '<option value="">Tap "Load" to fetch all models...</option>';
+  modelFetchStatus.textContent = '';
+});
+
+btnFetchModels.addEventListener('click', handleFetchModels);
+
+selectModel.addEventListener('change', () => {
+  if (selectModel.value) {
+    inputModel.value = selectModel.value;
+  }
 });
 
 rangeRate.addEventListener('input', () => {
