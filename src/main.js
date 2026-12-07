@@ -1,7 +1,7 @@
 import './styles/main.css';
 import { Avatar3DEngine, EMOTION_PROFILES } from './engine/avatar3d.js';
 import { VoiceEngine } from './engine/voice.js';
-import { AiraBrain, PROVIDER_DEFAULTS, DEFAULT_PERSONA, fetchAvailableModels } from './engine/brain.js';
+import { AiraBrain, PROVIDER_DEFAULTS, DEFAULT_PERSONA, fetchAvailableModels, setProxyBase } from './engine/brain.js';
 
 const STORAGE_KEY = 'aira_studio_settings_v2';
 
@@ -52,6 +52,7 @@ const btnResetAvatar = document.getElementById('btn-reset-avatar');
 const selectProvider = document.getElementById('select-provider');
 const providerConfig = document.getElementById('provider-config');
 const inputEndpoint = document.getElementById('input-endpoint');
+const inputProxy = document.getElementById('input-proxy');
 const selectModel = document.getElementById('select-model');
 const btnFetchModels = document.getElementById('btn-fetch-models');
 const modelFetchStatus = document.getElementById('model-fetch-status');
@@ -253,6 +254,7 @@ function loadSettings() {
   selectProvider.value = provider;
   updateProviderFields(provider, saved);
 
+  inputProxy.value = saved.proxyUrl || (location.hostname.endsWith('.vercel.app') ? '/api/proxy' : '');
   inputPersona.value = saved.persona || DEFAULT_PERSONA;
   inputRpmUrl.value = saved.rpmUrl || '';
   toggleWakeWord.checked = saved.wakeWordMode !== false;
@@ -278,6 +280,7 @@ function loadSettings() {
     model: inputModel.value,
     apiKey: inputApiKey.value,
     persona: inputPersona.value,
+    proxyUrl: inputProxy.value.trim(),
   });
 
   if (saved.rpmUrl) {
@@ -306,6 +309,7 @@ function saveSettings(closeDrawer = true) {
     model: inputModel.value.trim(),
     apiKey: cleanKey,
     persona: inputPersona.value.trim() || DEFAULT_PERSONA,
+    proxyUrl: inputProxy.value.trim(),
     rpmUrl: inputRpmUrl.value.trim(),
     wakeWordMode: toggleWakeWord.checked,
     handsFree: toggleHandsFree.checked,
@@ -469,6 +473,7 @@ async function handleFetchModels() {
   const endpoint = inputEndpoint.value.trim();
   const apiKey = inputApiKey.value.trim();
 
+  setProxyBase(inputProxy.value);
   modelFetchStatus.textContent = 'Loading all models from provider...';
   btnFetchModels.disabled = true;
 
@@ -524,7 +529,7 @@ selectModel.addEventListener('change', () => {
 });
 
 // Auto-save whenever any setting field changes (so closing with X never loses API key/model/voice!)
-[inputEndpoint, inputModel, inputPersona].forEach((el) => {
+[inputEndpoint, inputProxy, inputModel, inputPersona].forEach((el) => {
   el.addEventListener('change', () => saveSettings(false));
   el.addEventListener('blur', () => saveSettings(false));
 });

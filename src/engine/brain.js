@@ -46,6 +46,18 @@ export const DEFAULT_PERSONA =
 
 const VALID_EMOTIONS = ['calm', 'happy', 'playful', 'loving', 'shy', 'curious', 'excited', 'sad', 'concerned'];
 
+let PROXY_BASE = '';
+
+export function setProxyBase(value) {
+  PROXY_BASE = (value || '').trim();
+}
+
+// Route requests through the Vercel proxy (fixes browser CORS blocks), except local servers.
+function viaProxy(url) {
+  if (!PROXY_BASE || /localhost|127\.0\.0\.1/.test(url)) return url;
+  return `${PROXY_BASE}${PROXY_BASE.includes('?') ? '&' : '?'}url=${encodeURIComponent(url)}`;
+}
+
 function getChatCompletionsUrl(provider, rawEndpoint) {
   const clean = (rawEndpoint || '').trim().replace(/\/+$/, '');
   if (!clean) return '';
@@ -77,7 +89,7 @@ export async function fetchAvailableModels(provider, endpoint, apiKey) {
     headers.Authorization = `Bearer ${apiKey.trim()}`;
   }
 
-  const res = await fetch(url, { method: 'GET', headers });
+  const res = await fetch(viaProxy(url), { method: 'GET', headers });
   if (!res.ok) {
     let detail = `HTTP ${res.status}`;
     try {
@@ -125,6 +137,7 @@ export class AiraBrain {
     this.model = (cfg.model || PROVIDER_DEFAULTS[provider]?.model || '').trim();
     this.apiKey = (cfg.apiKey || '').trim();
     this.persona = cfg.persona || DEFAULT_PERSONA;
+    setProxyBase(cfg.proxyUrl);
   }
 
   clearHistory() {
@@ -191,7 +204,7 @@ Then write only natural spoken dialogue (no markdown, no asterisks, no bullet po
       body.seed = Math.floor(Math.random() * 1000000);
     }
 
-    const res = await fetch(url, {
+    const res = await fetch(viaProxy(url), {
       method: 'POST',
       headers,
       body: JSON.stringify(body),
@@ -228,7 +241,7 @@ Then write only natural spoken dialogue (no markdown, no asterisks, no bullet po
       parts: [{ text: m.content }],
     }));
 
-    const res = await fetch(url, {
+    const res = await fetch(viaProxy(url), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
