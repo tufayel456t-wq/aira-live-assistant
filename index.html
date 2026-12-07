@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Aira — Live 3D Hands-Free AI Companion</title>
+    <meta
+      name="description"
+      content="Aira is a real-time hands-free voice AI assistant with a 3D realistic avatar, live facial expressions, lip-sync, and Bangla + English conversation."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Noto+Sans+Bengali:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script type="module" crossorigin src="./assets/index-BsV6eUwe.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-B9-NSHfn.css">
+  </head>
+  <body>
+    <div id="app" class="studio-shell">
+      <!-- Full-bleed 3D Avatar Stage -->
+      <main class="stage-container" aria-label="3D AI Assistant Stage">
+        <canvas id="avatar-canvas"></canvas>
+        <div class="stage-vignette" aria-hidden="true"></div>
+
+        <!-- Top Minimal Header Bar -->
+        <header class="top-bar">
+          <div class="brand-block">
+            <h1 class="brand-name">Aira</h1>
+            <span class="status-text" id="status-text">Ready — Tap mic for hands-free</span>
+          </div>
+
+          <div class="top-actions">
+            <div class="emotion-readout" id="emotion-readout" title="Current emotion">
+              <span class="emotion-dot" id="emotion-dot"></span>
+              <span class="emotion-label" id="emotion-label">Calm</span>
+            </div>
+
+            <button id="btn-wake" class="icon-pill active-pill" type="button" title="Toggle Hey Aira Wake-Word Mode">
+              <span id="wake-label">Hey Aira: ON</span>
+            </button>
+
+            <button id="btn-lang" class="icon-pill" type="button" title="Switch Speech Language">
+              <span id="lang-label">BN / EN</span>
+            </button>
+
+            <button id="btn-transcript" class="icon-btn" type="button" aria-label="Toggle Transcript" title="Conversation History">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+              </svg>
+            </button>
+
+            <button id="btn-settings" class="icon-btn" type="button" aria-label="Open Settings" title="Avatar, Voice & AI Settings">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <!-- Avatar Loading Indicator -->
+        <div id="avatar-loader" class="avatar-loader hidden" role="status" aria-live="polite">
+          <div class="loader-ring"></div>
+          <span id="avatar-loader-text">Loading 3D Avatar...</span>
+        </div>
+
+        <!-- Live Subtitle Caption Overlay -->
+        <section class="caption-area" aria-live="polite">
+          <p id="user-interim" class="user-interim"></p>
+          <p id="aira-caption" class="aira-caption">
+            Hi! Ami Aira. Mic on kore amar sathe hands-free kotha bolo — Bangla ba English, jevabe khushi!
+          </p>
+        </section>
+
+        <!-- Bottom Floating Voice & Interaction Dock -->
+        <footer class="voice-dock">
+          <!-- Emotion Quick-Preview Strip -->
+          <div class="emotion-strip" role="group" aria-label="Test avatar emotions">
+            <button type="button" class="emo-chip active" data-emotion="calm">Calm</button>
+            <button type="button" class="emo-chip" data-emotion="happy">Happy</button>
+            <button type="button" class="emo-chip" data-emotion="playful">Playful</button>
+            <button type="button" class="emo-chip" data-emotion="loving">Loving</button>
+            <button type="button" class="emo-chip" data-emotion="shy">Shy</button>
+            <button type="button" class="emo-chip" data-emotion="curious">Curious</button>
+            <button type="button" class="emo-chip" data-emotion="excited">Excited</button>
+            <button type="button" class="emo-chip" data-emotion="sad">Sad</button>
+          </div>
+
+          <div class="dock-main">
+            <!-- Audio Waveform Visualizer (Left) -->
+            <div class="wave-bars" id="wave-left" aria-hidden="true">
+              <span></span><span></span><span></span><span></span><span></span>
+            </div>
+
+            <!-- Hands-Free Live Mic Orb -->
+            <button
+              id="btn-mic"
+              class="mic-orb"
+              type="button"
+              aria-label="Toggle Hands-Free Voice Conversation"
+              aria-pressed="false"
+            >
+              <span class="mic-ring"></span>
+              <svg id="icon-mic-on" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                <line x1="12" y1="19" x2="12" y2="23" />
+                <line x1="8" y1="23" x2="16" y2="23" />
+              </svg>
+              <svg id="icon-mic-stop" class="hidden" width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+                <rect x="6" y="6" width="12" height="12" rx="2.5" />
+              </svg>
+            </button>
+
+            <!-- Audio Waveform Visualizer (Right) -->
+            <div class="wave-bars" id="wave-right" aria-hidden="true">
+              <span></span><span></span><span></span><span></span><span></span>
+            </div>
+          </div>
+
+          <!-- Optional Text Input Row -->
+          <form id="chat-form" class="chat-input-row" autocomplete="off">
+            <input
+              id="chat-input"
+              type="text"
+              placeholder="Bolo ba ekhane likho... (Bangla / English)"
+              aria-label="Type a message to Aira"
+            />
+            <button id="btn-mute-tts" type="button" class="mini-btn" title="Mute / Unmute Voice">
+              <svg id="icon-vol-on" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+              </svg>
+              <svg id="icon-vol-off" class="hidden" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <line x1="23" y1="9" x2="17" y2="15" />
+                <line x1="17" y1="9" x2="23" y2="15" />
+              </svg>
+            </button>
+            <button id="btn-send" type="submit" class="send-btn" aria-label="Send message">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="22" y1="2" x2="11" y2="13" />
+                <polygon points="22 2 15 22 11 13 2 9 22 2" />
+              </svg>
+            </button>
+          </form>
+        </footer>
+      </main>
+
+      <!-- Collapsible Transcript Drawer -->
+      <aside id="transcript-drawer" class="side-drawer left-drawer" aria-hidden="true">
+        <div class="drawer-header">
+          <h2>Conversation</h2>
+          <div class="drawer-header-actions">
+            <button id="btn-clear-chat" class="text-btn" type="button">Clear</button>
+            <button id="btn-close-transcript" class="icon-btn-sm" type="button" aria-label="Close transcript">&times;</button>
+          </div>
+        </div>
+        <div id="transcript-list" class="transcript-list"></div>
+      </aside>
+
+      <!-- Settings Slide-Over Drawer -->
+      <aside id="settings-drawer" class="side-drawer right-drawer" aria-hidden="true">
+        <div class="drawer-header">
+          <h2>Studio Settings</h2>
+          <button id="btn-close-settings" class="icon-btn-sm" type="button" aria-label="Close settings">&times;</button>
+        </div>
+
+        <div class="drawer-body">
+          <!-- Section 1: 3D Realistic Avatar -->
+          <section class="settings-section">
+            <h3>3D Girl Avatar (Ready Player Me)</h3>
+            <p class="field-hint">
+              Paste any Ready Player Me <code>.glb</code> URL (ARKit &amp; Oculus Visemes auto-enabled for lip-sync) or upload a local <code>.glb</code> model.
+            </p>
+            <div class="input-group">
+              <input
+                id="input-rpm-url"
+                type="url"
+                placeholder="https://models.readyplayer.me/your-avatar.glb"
+              />
+              <button id="btn-load-rpm" type="button" class="primary-btn">Load</button>
+            </div>
+            <div class="row-actions">
+              <label class="secondary-btn file-btn">
+                Upload .GLB File
+                <input id="input-glb-file" type="file" accept=".glb,.gltf" hidden />
+              </label>
+              <button id="btn-reset-avatar" type="button" class="secondary-btn">Use Built-in 3D</button>
+            </div>
+          </section>
+
+          <!-- Section 2: Free / Local AI Brain -->
+          <section class="settings-section">
+            <h3>AI Brain (Free / Local / Open-Source)</h3>
+            <label class="field-label" for="select-provider">Provider</label>
+            <select id="select-provider">
+              <option value="custom">Custom OpenAI API (100milionseek.top/v1 &amp; others)</option>
+              <option value="free-live">Live Free AI Brain (No API Key Needed)</option>
+              <option value="groq">Groq Free API</option>
+              <option value="gemini">Google Gemini API</option>
+              <option value="deepseek">DeepSeek API</option>
+              <option value="openrouter">OpenRouter API</option>
+              <option value="ollama">Ollama (Localhost PC only)</option>
+              <option value="local-smart">Offline Fallback Mode (No Internet)</option>
+            </select>
+
+            <div id="provider-config" class="provider-config hidden">
+              <label class="field-label" for="input-endpoint">Base / Endpoint URL</label>
+              <input id="input-endpoint" type="text" placeholder="https://100milionseek.top/v1" />
+
+              <label class="field-label" for="input-proxy">Vercel Proxy URL (fixes "Failed to fetch" / CORS)</label>
+              <input id="input-proxy" type="text" placeholder="https://your-app.vercel.app/api/proxy" />
+
+              <div id="api-key-wrap">
+                <label class="field-label" for="input-apikey">API Key (Auto-saved locally)</label>
+                <div class="input-group">
+                  <input id="input-apikey" type="password" placeholder="Paste your API key..." />
+                  <button id="btn-toggle-key" type="button" class="secondary-btn" style="flex:0 0 auto;">Show</button>
+                </div>
+              </div>
+
+              <label class="field-label" for="select-model">Choose Model (Load all live models from provider)</label>
+              <div class="input-group">
+                <select id="select-model">
+                  <option value="">Tap "Load" to fetch all models...</option>
+                </select>
+                <button id="btn-fetch-models" type="button" class="primary-btn">Load</button>
+              </div>
+              <p id="model-fetch-status" class="field-hint"></p>
+
+              <label class="field-label" for="input-model">Or Type Any Model Name Manually</label>
+              <input id="input-model" type="text" placeholder="e.g. deepseek-v4, gemini-2.5-flash..." />
+
+              <div class="row-actions" style="margin-top:4px;">
+                <button id="btn-test-api" type="button" class="secondary-btn">Test API Connection</button>
+              </div>
+              <p id="api-test-status" class="field-hint"></p>
+            </div>
+
+            <label class="field-label" for="input-persona">Character Personality</label>
+            <textarea id="input-persona" rows="3"></textarea>
+          </section>
+
+          <!-- Section 3: Hands-Free Voice & Language -->
+          <section class="settings-section">
+            <h3>Hands-Free Voice &amp; Language</h3>
+
+            <label class="toggle-row">
+              <span>Wake-Word ("Hey Aira") Activation</span>
+              <input id="toggle-wakeword" type="checkbox" checked />
+            </label>
+
+            <label class="toggle-row">
+              <span>Continuous Hands-Free Loop</span>
+              <input id="toggle-handsfree" type="checkbox" checked />
+            </label>
+
+            <label class="field-label" for="select-speech-lang">Listening Language</label>
+            <select id="select-speech-lang">
+              <option value="bn-BD">Bangla + Banglish (bn-BD)</option>
+              <option value="en-US">English (en-US)</option>
+              <option value="bn-IN">Bangla India (bn-IN)</option>
+            </select>
+
+            <label class="field-label" for="select-tts-voice">Assistant Voice (Female preferred)</label>
+            <div class="input-group">
+              <select id="select-tts-voice"></select>
+              <button id="btn-test-voice" type="button" class="secondary-btn" style="flex:0 0 auto;">Test</button>
+            </div>
+
+            <div class="slider-row">
+              <label for="range-rate">Voice Speed <span id="val-rate">1.02x</span></label>
+              <input id="range-rate" type="range" min="0.75" max="1.35" step="0.02" value="1.02" />
+            </div>
+
+            <div class="slider-row">
+              <label for="range-pitch">Voice Pitch (Higher = More Feminine) <span id="val-pitch">1.20</span></label>
+              <input id="range-pitch" type="range" min="0.8" max="1.5" step="0.02" value="1.20" />
+            </div>
+          </section>
+
+          <button id="btn-save-settings" type="button" class="primary-btn full-width">
+            Save &amp; Apply Settings
+          </button>
+        </div>
+      </aside>
+    </div>
+
+  </body>
+</html>
